@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🎡 每日决策转盘</title>
+    <style>
+        /* ===== 全局重置 & 暗色酷炫风 ===== */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            min-height: 100vh;
+            background: radial-gradient(circle at center, #1a1a2e, #0f0f1a);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Segoe UI', sans-serif;
+            padding: 20px;
+        }
+        .container {
+            background: rgba(255,255,255,0.05);
+            backdrop-filter: blur(8px);
+            padding: 30px 30px 40px;
+            border-radius: 60px 60px 40px 40px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.8);
+            border: 1px solid rgba(255,255,255,0.1);
+            text-align: center;
+            max-width: 600px;
+            width: 100%;
+        }
+        h1 {
+            color: #fff;
+            font-weight: 400;
+            letter-spacing: 2px;
+            font-size: 1.8rem;
+            margin-bottom: 10px;
+        }
+        h1 span { background: linear-gradient(135deg, #f7971e, #ffd200); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+
+        /* ===== 转盘包装 ===== */
+        .wheel-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 380px;
+            margin: 20px auto;
+            aspect-ratio: 1/1;
+        }
+        /* 指针（固定在顶部） */
+        .pointer {
+            position: absolute;
+            top: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 40px solid #ff2d55;
+            filter: drop-shadow(0 4px 8px rgba(255,45,85,0.6));
+        }
+        /* 指针底部小圆装饰 */
+        .pointer::after {
+            content: '';
+            position: absolute;
+            top: -46px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 16px;
+            height: 16px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 20px #ff2d55;
+        }
+
+        canvas {
+            width: 100% !important;
+            height: 100% !important;
+            display: block;
+            border-radius: 50%;
+            box-shadow: 0 0 0 6px rgba(255,255,255,0.1), 0 15px 40px rgba(0,0,0,0.6);
+            transition: box-shadow 0.3s;
+            cursor: pointer;
+            background: #2a2a3e; /* 兜底背景 */
+        }
+        canvas:active { box-shadow: 0 0 0 6px #f7971e, 0 15px 40px rgba(247,151,30,0.3); }
+
+        /* ===== 按钮 & 控制区 ===== */
+        .btn-spin {
+            margin: 24px 0 20px;
+            padding: 16px 60px;
+            font-size: 1.4rem;
+            font-weight: 700;
+            border: none;
+            border-radius: 60px;
+            background: linear-gradient(135deg, #f7971e, #ffd200);
+            color: #1a1a2e;
+            box-shadow: 0 8px 25px rgba(247,151,30,0.4);
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 2px;
+        }
+        .btn-spin:hover { transform: scale(1.04); box-shadow: 0 12px 35px rgba(247,151,30,0.6); }
+        .btn-spin:disabled {
+            opacity: 0.5;
+            transform: scale(0.96);
+            pointer-events: none;
+            filter: grayscale(0.5);
+        }
+
+        .result-box {
+            font-size: 1.8rem;
+            font-weight: 600;
+            color: #fff;
+            min-height: 4rem;
+            line-height: 4rem;
+            background: rgba(0,0,0,0.3);
+            border-radius: 40px;
+            padding: 0 20px;
+            margin-bottom: 18px;
+            border: 1px dashed rgba(255,255,255,0.15);
+        }
+        .result-box .highlight {
+            background: linear-gradient(135deg, #f7971e, #ffd200);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* ===== 自定义选项 ===== */
+        .edit-area {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 10px;
+        }
+        .edit-area input {
+            flex: 2;
+            min-width: 160px;
+            padding: 12px 18px;
+            border-radius: 40px;
+            border: 1px solid rgba(255,255,255,0.2);
+            background: rgba(0,0,0,0.4);
+            color: #fff;
+            font-size: 1rem;
+            outline: none;
+            transition: 0.3s;
+        }
+        .edit-area input:focus { border-color: #f7971e; box-shadow: 0 0 15px rgba(247,151,30,0.2); }
+        .edit-area input::placeholder { color: rgba(255,255,255,0.3); }
+
+        .edit-area button {
+            padding: 12px 24px;
+            border-radius: 40px;
+            border: none;
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+            border: 1px solid rgba(255,255,255,0.1);
+            flex: 0 0 auto;
+        }
+        .edit-area button:hover { background: rgba(255,255,255,0.2); }
+        .btn-reset-options {
+            background: rgba(255,45,85,0.2) !important;
+            border-color: rgba(255,45,85,0.3) !important;
+        }
+        .btn-reset-options:hover { background: rgba(255,45,85,0.4) !important; }
+
+        .hint {
+            color: rgba(255,255,255,0.25);
+            font-size: 0.75rem;
+            margin-top: 20px;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>⚡ 今天<span>选什么</span>？</h1>
+
+    <div class="wheel-wrapper">
+        <!-- 指针 -->
+        <div class="pointer"></div>
+        <canvas id="wheelCanvas" width="600" height="600"></canvas>
+    </div>
+
+    <button class="btn-spin" id="spinBtn">🎲 转起来</button>
+    <div class="result-box" id="resultDisplay">👉 点一下转盘</div>
+
+    <!-- 自定义选项 -->
+    <div class="edit-area">
+        <input type="text" id="optionInput" placeholder="输入新选项，如 看电影" />
+        <button id="addOptionBtn">➕ 添加</button>
+        <button id="resetOptionsBtn" class="btn-reset-options">🔄 重置默认</button>
+    </div>
+    <div class="hint">💡 点击转盘也能触发旋转 · 选项会保存在你的浏览器中</div>
+</div>
+
+<script>
+    (function() {
+        // ===== 默认选项（你可以随便改这里） =====
+        const DEFAULT_OPTIONS = ['🍕 吃披萨', '🍔 吃汉堡', '🍣 吃寿司', '🥗 吃沙拉', '🍜 吃拉面', '🍰 吃蛋糕'];
+
+        // ===== DOM 元素 =====
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultDisplay = document.getElementById('resultDisplay');
+        const optionInput = document.getElementById('optionInput');
+        const addBtn = document.getElementById('addOptionBtn');
+        const resetBtn = document.getElementById('resetOptionsBtn');
+
+        // ===== 状态 =====
+        let options = [];          // 当前选项数组
+        let isSpinning = false;
+        let currentRotation = 0;   // 当前旋转弧度
+
+        // ===== 加载本地存储 / 初始化 =====
+        function loadOptions() {
+            const stored = localStorage.getItem('wheelOptions');
+            if (stored) {
+                try {
+                    const parsed = JSON.parse(stored);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        options = parsed;
+                        return;
+                    }
+                } catch (e) {}
+            }
+            // 没有存储或无效，用默认值
+            options = [...DEFAULT_OPTIONS];
+            saveOptions();
+        }
+
+        function saveOptions() {
+            localStorage.setItem('wheelOptions', JSON.stringify(options));
+        }
+
+        // ===== 绘制转盘 =====
+        function drawWheel(rotation = 0) {
+            const count = options.length;
+            if (count === 0) {
+                // 如果没有选项，显示灰色空盘
+                ctx.clearRect(0, 0, 600, 600);
+                ctx.fillStyle = '#333';
+                ctx.beginPath();
+                ctx.arc(300, 300, 280, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#888';
+                ctx.font = 'bold 28px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('请添加选项', 300, 300);
+                return;
+            }
+
+            const angleStep = (Math.PI * 2) / count;
+            const radius = 280;
+            const centerX = 300;
+            const centerY = 300;
+
+            // 调色板（颜色循环）
+            const colorPalette = [
+                '#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8',
+                '#F7DC6F', '#BB8FCE', '#F0B27A', '#82E0AA', '#F1948A',
+                '#85929E', '#73C6B6', '#E59866', '#AF7AC5', '#5DADE2'
+            ];
+
+            ctx.clearRect(0, 0, 600, 600);
+
+            for (let i = 0; i < count; i++) {
+                const startAngle = i * angleStep + rotation;
+                const endAngle = startAngle + angleStep;
+
+                // 画扇形
+                ctx.beginPath();
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, startAngle, endAngle);
+                ctx.closePath();
+
+                // 填充颜色
+                ctx.fillStyle = colorPalette[i % colorPalette.length];
+                ctx.fill();
+
+                // 描边分隔线
+                ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 画文字
+                const midAngle = startAngle + angleStep / 2;
+                const textRadius = radius * 0.65;
+                const x = centerX + Math.cos(midAngle) * textRadius;
+                const y = centerY + Math.sin(midAngle) * textRadius;
+
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(midAngle + (midAngle > Math.PI/2 ? Math.PI : 0));
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 26px "Segoe UI", "PingFang SC", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                // 文字阴影增加可读性
+                ctx.shadowColor = 'rgba(0,0,0,0.8)';
+                ctx.shadowBlur = 8;
+                ctx.fillText(options[i], 0, 0);
+                ctx.restore();
+            }
+
+            // 中心装饰圆
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 28, 0, Math.PI * 2);
+            ctx.fillStyle = '#1a1a2e';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 14, 0, Math.PI * 2);
+            ctx.fillStyle = '#f7971e';
+            ctx.fill();
+        }
+
+        // ===== 旋转动画 =====
+        function spinWheel() {
+            if (isSpinning) return;
+            if (options.length === 0) {
+                resultDisplay.innerHTML = '⚠️ 请先添加选项！';
+                return;
+            }
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+            resultDisplay.innerHTML = '🌀 转起来啦...';
+
+            // 随机目标：至少转5圈 + 随机角度
+            const extraSpins = 5 + Math.random() * 4;
+            const targetAngle = currentRotation + extraSpins * Math.PI * 2 + (Math.random() * Math.PI * 2);
+            const startAngle = currentRotation;
+            const duration = 4000 + Math.random() * 1500; // 4~5.5秒
+            const startTime = performance.now();
+
+            // 缓动函数 (easeOutQuart)
+            function easeOutQuart(t) {
+                return 1 - Math.pow(1 - t, 4);
+            }
+
+            function animateSpin(time) {
+                const elapsed = time - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const eased = easeOutQuart(progress);
+
+                currentRotation = startAngle + (targetAngle - startAngle) * eased;
+                drawWheel(currentRotation);
+
+                if (progress < 1) {
+                    requestAnimationFrame(animateSpin);
+                } else {
+                    currentRotation = targetAngle;
+                    drawWheel(currentRotation);
+                    // 计算结果
+                    const angleStep = (Math.PI * 2) / options.length;
+                    // 指针在顶部 (12点钟方向 = -PI/2)
+                    const pointerAngle = -Math.PI / 2;
+                    // 计算指针方向相对于旋转后的角度
+                    let rawAngle = (pointerAngle - currentRotation) % (Math.PI * 2);
+                    if (rawAngle < 0) rawAngle += Math.PI * 2;
+                    const index = Math.floor(rawAngle / angleStep);
+                    // 边界安全
+                    const winIndex = Math.min(index, options.length - 1);
+                    const result = options[winIndex];
+
+                    resultDisplay.innerHTML = `🎉 决定：<span class="highlight">${result}</span>`;
+                    isSpinning = false;
+                    spinBtn.disabled = false;
+                }
+            }
+            requestAnimationFrame(animateSpin);
+        }
+
+        // ===== 重置为默认选项 =====
+        function resetToDefault() {
+            if (isSpinning) return;
+            options = [...DEFAULT_OPTIONS];
+            saveOptions();
+            currentRotation = 0; // 归零角度
+            drawWheel(currentRotation);
+            resultDisplay.innerHTML = '🔄 已重置默认选项';
+        }
+
+        // ===== 添加新选项 =====
+        function addOption() {
+            if (isSpinning) return;
+            const val = optionInput.value.trim();
+            if (!val) {
+                alert('请输入内容');
+                return;
+            }
+            // 简单去重提醒（但不强制）
+            if (options.includes(val)) {
+                if (!confirm('这个选项已存在，确定要重复添加吗？')) return;
+            }
+            options.push(val);
+            saveOptions();
+            optionInput.value = '';
+            drawWheel(currentRotation);
+            resultDisplay.innerHTML = `✅ 已添加 “${val}”`;
+        }
+
+        // ===== 点击canvas触发旋转 =====
+        canvas.addEventListener('click', spinWheel);
+        spinBtn.addEventListener('click', spinWheel);
+
+        addBtn.addEventListener('click', addOption);
+        optionInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') addOption();
+        });
+
+        resetBtn.addEventListener('click', resetToDefault);
+
+        // ===== 启动 =====
+        loadOptions();
+        drawWheel(0);
+        resultDisplay.innerHTML = `✨ 当前 ${options.length} 个选项，试试手气`;
+    })();
+</script>
+</body>
+</html>
